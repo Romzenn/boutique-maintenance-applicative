@@ -34,7 +34,7 @@ router.post('/', requireAuth, async (req, res, next) => {
       if (!product) {
         return res.status(400).json({ error: `Produit ${item.productId} introuvable` });
       }
-      if (item.quantity >= product.stock) {
+      if (item.quantity > product.stock) {
         return res.status(400).json({ error: `Stock insuffisant pour ${product.name}` });
       }
       await pool.query('UPDATE products SET stock = stock - $1 WHERE id = $2', [

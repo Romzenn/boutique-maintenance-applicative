@@ -47,4 +47,54 @@ test('POST /orders exige une connexion', async () => {
   assert.strictEqual(status, 401);
 });
 
-// À vous : un test par ticket corrigé (écrivez-le AVANT le correctif, il doit échouer).
+// --- Ticket #1 : commander le dernier exemplaire ---
+// Ces tests modifient le stock : `docker compose down -v` puis `up` pour repartir propre.
+async function findProduct(name) {
+  const found = [];
+  for (let page = 1; page <= 10; page++) {
+    const { body } = await call(`/products?page=${page}`);
+    found.push(...body.products);
+    if (page >= body.totalPages) break;
+  }
+  return found.find((p) => p.name === name);
+}
+
+async function order(token, productId, quantity) {
+  return call('/orders', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ items: [{ productId, quantity }] }),
+  });
+}
+
+const PRODUIT = 'Disque dur externe 2 To';
+
+test('#1 commander une unité de plus que le stock est refusé (400)', async () => {
+  const token = await login();
+  const before = await findProduct(PRODUIT);
+  const { status, body } = await order(token, before.id, before.stock + 1);
+  assert.strictEqual(status, 400);
+  assert.match(body.error, /Stock insuffisant/);
+  const after = await findProduct(PRODUIT);
+  assert.strictEqual(after.stock, before.stock);
+});
+
+test('#1 commander moins que le stock fonctionne', async () => {
+  const token = await login();
+  const before = await findProduct(PRODUIT);
+  if (before.stock < 2) return; // stock épuisé par un run précédent
+  const { status } = await order(token, before.id, 1);
+  assert.strictEqual(status, 201);
+  const after = await findProduct(PRODUIT);
+  assert.strictEqual(after.stock, before.stock - 1);
+});
+
+test('#1 commander la totalité du stock fonctionne et laisse le stock à 0', async () => {
+  const token = await login();
+  const before = await findProduct(PRODUIT);
+  assert.ok(before.stock > 0, 'stock déjà à 0 : faire `docker compose down -v` puis `up`');
+  const { status, body } = await order(token, before.id, before.stock);
+  assert.strictEqual(status, 201, JSON.stringify(body));
+  const after = await findProduct(PRODUIT);
+  assert.strictEqual(after.stock, 0);
+});
